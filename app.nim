@@ -24,9 +24,9 @@
 ## Build (two passes of one file):
 ##   nim js -d:release -o:app.js  app.nim     # frontend  → app.js
 ##   nim c  -d:release -o:server  app.nim     # backend   → server (bundles app.js)
-##   ./server                                  # http://localhost:8080
+##   ./server                                  # http://localhost:8080 (PORT= to override)
 ##
-## (`nimble serve` does both — see mummy_playground.nimble.)
+## (`nimble serve` does both, and frees a stale port first — see the .nimble.)
 
 import std/[math, strutils, macros]
 
@@ -64,6 +64,21 @@ defTheme:
   off    = "#d83a3a"   # THE binary signal: off-grid
   railL  = "300px"
   railR  = "320px"
+  # — code-editor palette: one more "eye" on the same DOM (source view). Muted,
+  #   GitHub-light-ish, declared here so highlighter + theme stay single-sourced.
+  cCom   = "#9aa1ab"   # comments  (rendered italic)
+  cStr   = "#0a7d55"   # strings
+  cNum   = "#0550ae"   # numbers
+  cKw    = "#8250df"   # keywords
+  cTag   = "#0550ae"   # html tag / css property
+  cAtt   = "#953800"   # html attr / css selector accent
+  cFn    = "#6639ba"   # function names
+  cPun   = "#5c626b"   # operators / punctuation
+  bd0    = "#0550ae"   # bracket nesting depth cycle (the "structure eye")
+  bd1    = "#953800"
+  bd2    = "#1a7f37"
+  bd3    = "#8250df"
+  bd4    = "#cf222e"
 
 ## The full stylesheet. Only the `:root{…}` values come from tokens; every rule
 ## references them via `var(--ink)` so re-theming is a one-line change above.
@@ -107,10 +122,40 @@ const styles = ":root{" & themeVars &
    open rails (left/right keyed to the same offsets) and slides up from below */
 .sg-dock{position:fixed;left:var(--offL);right:var(--offR);bottom:0;height:var(--dockH);background:var(--paper);border-top:1px solid var(--line2);z-index:2147482995;display:flex;flex-direction:column;font-size:12px;transition:transform .2s ease,left .18s ease,right .18s ease;box-shadow:0 -10px 28px rgba(20,22,26,.07)}
 .sg-dock.is-hidden{transform:translateY(100%)}
-.sg-dh{height:40px;flex:0 0 40px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
-.sg-dh-hint{font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted)}
-.sg-ed{flex:1;width:100%;border:0;outline:0;resize:none;padding:14px;font:13px/1.55 ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink);background:var(--paper);tab-size:2;-moz-tab-size:2}
-.sg-ed::placeholder{color:var(--muted)}
+.sg-dh{height:40px;flex:0 0 40px;border-bottom:1px solid var(--line);display:flex;align-items:stretch;gap:0;padding:0 10px 0 0;color:var(--ink2)}
+/* tab strip — familiar editor tabs: flush, hairline-divided, active underline
+   that meets the editor; draggable to reorder (snap-n'-drag, on-brand) */
+.sg-tabs{display:flex;align-items:stretch;height:100%}
+.sg-tab2{position:relative;display:flex;align-items:center;gap:6px;height:100%;padding:0 16px;border:0;border-right:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font:600 11px/1 ui-sans-serif,system-ui;letter-spacing:.02em;user-select:none;transition:background .12s ease,color .12s ease,transform .16s cubic-bezier(.32,.72,0,1),box-shadow .16s ease}
+.sg-tab2:hover{background:var(--paper2);color:var(--ink2)}
+.sg-tab2.is-active{background:var(--paper);color:var(--ink)}
+.sg-tab2.is-active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--ink)}
+.sg-tab2.dragging{z-index:5;background:var(--paper);box-shadow:0 6px 18px rgba(20,22,26,.16);transform:scale(1.03);cursor:grabbing;transition:none}
+.sg-tab2 .dot{width:6px;height:6px;border-radius:50%;background:var(--off);display:none}
+.sg-tab2 .dot.bad{display:block}
+.sg-status{margin-left:auto;font:600 11px/1 ui-monospace,monospace;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%}
+.sg-status.bad{color:var(--off)}
+.sg-rs{background:transparent;border:0;color:var(--muted);cursor:pointer;font:inherit;font-size:11px;padding:3px 7px;border-radius:5px}
+.sg-rs:hover{background:var(--paper2);color:var(--ink)}
+/* editor: transparent textarea over a highlighted <pre>; metrics MUST match */
+.sg-edw{position:relative;flex:1;overflow:hidden;background:var(--paper);font:13px/20px ui-monospace,"SF Mono",Menlo,Consolas,monospace;tab-size:2;-moz-tab-size:2}
+.sg-cline{position:absolute;left:46px;right:0;height:20px;background:var(--paper2);pointer-events:none;z-index:0}
+.sg-gutter{position:absolute;left:0;top:0;bottom:0;width:46px;overflow:hidden;padding:14px 0;color:var(--faint);text-align:right;z-index:2;background:var(--paper);border-right:1px solid var(--line)}
+.sg-gl{padding:0 10px 0 0;position:relative;height:20px}
+.sg-gl.bad{color:var(--off)}
+.sg-gl.bad::before{content:"";position:absolute;left:5px;top:7px;width:5px;height:5px;border-radius:50%;background:var(--off)}
+.sg-hl,.sg-ed{position:absolute;left:46px;right:0;top:0;bottom:0;margin:0;padding:14px;border:0;white-space:pre;overflow:auto;font:inherit;tab-size:2;-moz-tab-size:2}
+.sg-hl{z-index:1;pointer-events:none;color:var(--ink)}
+.sg-ed{z-index:3;resize:none;outline:0;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--ink)}
+.sg-ed::placeholder{color:var(--muted);-webkit-text-fill-color:var(--muted)}
+.sg-ed::selection{background:rgba(5,80,174,.22)}
+/* tokens — the syntax eye */
+.tk-com{color:var(--cCom);font-style:italic}.tk-str{color:var(--cStr)}.tk-num{color:var(--cNum)}
+.tk-kw{color:var(--cKw);font-weight:600}.tk-tag{color:var(--cTag);font-weight:600}.tk-attr{color:var(--cAtt)}
+.tk-fn{color:var(--cFn)}.tk-prop{color:var(--cTag)}.tk-sel{color:var(--cAtt)}.tk-entity{color:var(--cNum)}
+.tk-op,.tk-punct{color:var(--cPun)}.tk-at{color:var(--cKw)}
+/* bracket-depth eye */
+.tk-br.b0{color:var(--bd0)}.tk-br.b1{color:var(--bd1)}.tk-br.b2{color:var(--bd2)}.tk-br.b3{color:var(--bd3)}.tk-br.b4{color:var(--bd4)}
 /* the edit arrow that lives in the status bar — the bottom toggle */
 .sg-eb{background:var(--paper2);border:1px solid var(--line2);color:var(--ink2);border-radius:6px;cursor:pointer;font:inherit;font-size:11px;line-height:1;padding:4px 9px;margin-left:6px}
 .sg-eb:hover{background:var(--paper);border-color:var(--ink);color:var(--ink)}
@@ -214,6 +259,33 @@ when defined(js):
   template vw(): float = float(window.innerWidth)
   template vh(): float = float(window.innerHeight)
 
+  # — JS-backend bridges (std/re is PCRE/C → unavailable here; reach for RegExp) —
+  # `reLen` runs a *sticky* match at exactly `pos`; returns the matched length, or
+  # -1 if the pattern doesn't match right there. That single primitive powers the
+  # whole tokenizer (one pass, one rule table per language). `cssSupports` gives
+  # the CSS linter a zero-data property check straight from the browser engine.
+  proc reLen(pat: cstring; pos: int; s: cstring): int {.importjs:
+    "(function(){var r=new RegExp(#,'y');r.lastIndex=#;var m=r.exec(#);return m?m[0].length:-1})()".}
+  proc cssSupports(prop, val: cstring): bool {.importjs: "CSS.supports(#,#)".}
+  proc jsSyntaxErr(src: cstring): cstring {.importjs:
+    "(function(){try{new Function(#);return ''}catch(e){return String(e.message||e)}})()".}
+  proc runUserJs(src: cstring): cstring {.importjs:
+    "(function(){try{(new Function(#))();return ''}catch(e){return String(e&&e.message||e)}})()".}
+
+  const LH = 20.0          ## editor line-height (px) — shared by textarea/pre/gutter
+  const PAD = 14.0         ## editor padding (px) — must match .sg-hl/.sg-ed/.sg-gutter
+
+  type
+    Tok = object           ## one lexed run; concatenating every .text rebuilds src
+      kind, text: string
+    Rule = tuple[kind, pat: string]   ## a token class + its (sticky) JS regex
+    Tab = object           ## one language tab; order in `tabs` seq = visible order
+      lang, title, buf: string
+      caret: int           ## remembered caret offset per tab
+    Diag = object          ## one lint finding
+      line: int
+      msg: string
+
   # — ephemeral STATE ————————————————————————————————————————————————————————
   var
     presets: seq[Preset]
@@ -225,7 +297,11 @@ when defined(js):
     dockOpen = false             # bottom HTML editor open?
     nodes: seq[Element]          # tree index → element (for click mapping)
     side, panel, overlay, bar, tabL, tabR, dock, editor: Element
-    applyTimer: TimeOut          # debounce handle for live re-render
+    hl, gutter, cline, tabStrip, statusEl, userStyle: Element
+    tabs: seq[Tab]               # the three language buffers (reorderable)
+    activeTab: int               # index into `tabs`
+    lastDiags: seq[Diag]         # most recent lint result for the active buffer
+    applyTimer, lintTimer: TimeOut   # debounce handles (canvas re-render / lint)
 
   proc active(): Preset =
     for p in presets:
@@ -470,61 +546,482 @@ when defined(js):
   proc setVisible(v: bool) =
     visible = v; render()
 
-  # — LIVE EDITOR  (the bottom dock controls the canvas's HTML) ————————————————
+  # ══════════════════════════════════════════════════════════════════════════
+  #  COMPARTMENT 5 · EDITOR — one tokenizer → one stream → many "eyes"
+  # ══════════════════════════════════════════════════════════════════════════
   #
-  # The "website output" is everything in <body> that isn't our own chrome
-  # (data-sg) and isn't a <script>. captureContent serialises that on boot to
-  # seed the editor; applyContent splices the editor's HTML back in, leaving the
-  # chrome untouched, then re-renders the tree/inspector against the new DOM.
-  proc captureContent(): string =
+  # The editor is built on the user's idea: a lot of programming is viewing the
+  # SAME thing through different eyes. SnapGrid already views the DOM as a tree
+  # (left rail) and as geometry (overlay); this adds a third eye — the DOM as
+  # source. Internally we honour the same principle: ONE tokenizer emits ONE
+  # token stream, and every feature — syntax colour, bracket-depth colour, the
+  # linter — is a pure function over that stream. Add an eye, not a parser.
+
+  # — extra DOM bridges (kept tiny; std/dom lacks clean bindings for these) ——
+  proc setStyle(e: Element; prop, val: cstring) {.importjs: "#.style.setProperty(#,#)".}
+  proc getText(e: Element): cstring {.importjs: "(#.textContent||'')".}
+  proc setText(e: Element; v: cstring) {.importjs: "#.textContent = #".}
+  proc sTop(e: Element): int {.importjs: "#.scrollTop".}
+  proc setSTop(e: Element; v: int) {.importjs: "#.scrollTop = #".}
+  proc sLeft(e: Element): int {.importjs: "#.scrollLeft".}
+  proc setSLeft(e: Element; v: int) {.importjs: "#.scrollLeft = #".}
+  proc capturePtr(e: Element; id: int) {.importjs: "#.setPointerCapture(#)".}
+  proc ptrId(e: Event): int {.importjs: "#.pointerId".}
+  # The tokenizer must live in ONE index space. `reLen` measures in JS-string
+  # (UTF-16) units, so we slice/advance in the SAME units — never mix in Nim's
+  # UTF-8 byte indices, or a single multi-byte char (e.g. ◆) desyncs everything.
+  proc jsLen(s: cstring): int {.importjs: "#.length".}
+  proc jsSlice(s: cstring; a, b: int): cstring {.importjs: "#.slice(#,#)".}
+  # JS-unit string search — used by the lens link so textarea selection offsets
+  # (UTF-16) line up exactly, even when the page has multi-byte chars (◆ · —).
+  proc jsIndexOf(s, sub: cstring; start: int): int {.importjs: "#.indexOf(#,#)".}
+  proc jsLastIndexOf(s, sub: cstring; start: int): int {.importjs: "#.lastIndexOf(#,#)".}
+  proc jsCode(s: cstring; i: int): int {.importjs: "#.charCodeAt(#)".}
+
+  # — drag/seed state ————————————————————————————————————————————————————————
+  var
+    origHtml, origCss: string    # the shipped page, snapshotted for "reset"
+    dragEl: Element              # tab being dragged (nil = not dragging)
+    dragLang: string
+    dragStartX: float
+
+  proc esc(s: string): string =
+    for ch in s:
+      case ch
+      of '&': result.add "&amp;"
+      of '<': result.add "&lt;"
+      of '>': result.add "&gt;"
+      else:   result.add ch
+
+  # — per-language rule tables (tried in order; first STICKY match at pos wins) —
+  # Triple-quoted strings are raw, so backslashes are literal regex — exactly what
+  # `new RegExp` wants. These cover the readable 80/20; "correct enough", no parser.
+  let htmlRules: seq[Rule] = @[
+    ("com",    """<!--[\s\S]*?-->"""),
+    ("com",    """<![^>]*>"""),
+    ("tag",    """</?[a-zA-Z][\w-]*"""),
+    ("str",    """"[^"]*"|'[^']*'"""),
+    ("attr",   """[a-zA-Z_:][\w:.-]*(?=\s*=)"""),
+    ("entity", """&[a-zA-Z#][\w]*;"""),
+    ("punct",  """[<>/=]""")]
+  let cssRules: seq[Rule] = @[
+    ("com",    """/\*[\s\S]*?\*/"""),
+    ("str",    """"[^"]*"|'[^']*'"""),
+    ("at",     """@[\w-]+"""),
+    ("num",    """#[0-9a-fA-F]{3,8}\b|-?\d*\.?\d+(?:px|em|rem|vh|vw|vmin|vmax|%|s|ms|fr|deg|ch|ex|pt)?"""),
+    ("prop",   """[a-zA-Z-]+(?=\s*:)"""),
+    ("br",     """[()\[\]{}]"""),
+    ("punct",  """[:;,]""")]
+  let jsRules: seq[Rule] = @[
+    ("com",    """//[^\n]*|/\*[\s\S]*?\*/"""),
+    ("str",    """"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""),
+    ("kw",     """\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|default|break|continue|new|class|extends|super|this|typeof|instanceof|in|of|null|true|false|undefined|void|delete|throw|try|catch|finally|async|await|yield|import|export|from|as)\b"""),
+    ("num",    """\b0x[0-9a-fA-F]+\b|\b\d+\.?\d*(?:e[+-]?\d+)?\b"""),
+    ("fn",     """\b[a-zA-Z_$][\w$]*(?=\s*\()"""),
+    ("br",     """[()\[\]{}]"""),
+    ("op",     """[+\-*/%=<>!&|^~?:.,;]"""),
+    ("id",     """[a-zA-Z_$][\w$]*""")]
+
+  proc rulesFor(lang: string): seq[Rule] =
+    case lang
+    of "css": cssRules
+    of "js":  jsRules
+    else:     htmlRules
+
+  proc tokenize(src: string; rules: seq[Rule]): seq[Tok] =
+    # single left-to-right pass; unmatched chars coalesce into a plain run.
+    # All indexing is in JS-string units (see jsLen/jsSlice note above).
+    let cs = src.cstring
+    let n = jsLen(cs)
+    var i = 0
+    while i < n:
+      var hit = -1
+      var hk = ""
+      for r in rules:
+        let L = reLen(r.pat.cstring, i, cs)
+        if L > 0: (hit = L; hk = r.kind; break)
+      if hit > 0:
+        result.add Tok(kind: hk, text: $jsSlice(cs, i, i + hit)); i += hit
+      elif result.len > 0 and result[^1].kind.len == 0:
+        result[^1].text.add $jsSlice(cs, i, i + 1); inc i
+      else:
+        result.add Tok(kind: "", text: $jsSlice(cs, i, i + 1)); inc i
+
+  # — EYE 1+2 · syntax colour + bracket-depth colour, over the one stream ——————
+  proc highlight(toks: seq[Tok]): string =
+    var depth = 0
+    for t in toks:
+      if t.kind == "br":
+        let opening = t.text == "(" or t.text == "[" or t.text == "{"
+        let d = (if opening: depth else: max(0, depth - 1))
+        result.add "<span class='tk-br b" & $(d mod 5) & "'>" & esc(t.text) & "</span>"
+        if opening: inc depth else: depth = max(0, depth - 1)
+      elif t.kind.len == 0:
+        result.add esc(t.text)
+      else:
+        result.add "<span class='tk-" & t.kind & "'>" & esc(t.text) & "</span>"
+
+  # — EYE 3 · the linter, also a pure function over the same stream ————————————
+  const voidTags = ["area", "base", "br", "col", "embed", "hr", "img", "input",
+                    "link", "meta", "param", "source", "track", "wbr"]
+  proc lintToks(toks: seq[Tok]; lang, src: string): seq[Diag] =
+    var line = 1
+    if lang == "html":
+      var stack: seq[tuple[name: string, line: int]]
+      for t in toks:
+        if t.kind == "tag":
+          let closing = t.text.len > 1 and t.text[1] == '/'
+          let name = (if closing: t.text[2 .. ^1] else: t.text[1 .. ^1]).toLowerAscii
+          if name in voidTags: discard
+          elif closing:
+            var found = -1
+            for k in countdown(stack.high, 0):
+              if stack[k].name == name: (found = k; break)
+            if found < 0: result.add Diag(line: line, msg: "stray </" & name & ">")
+            else: stack.setLen(found)
+          else: stack.add (name, line)
+        line += t.text.count('\n')
+      for s in stack: result.add Diag(line: s.line, msg: "<" & s.name & "> never closed")
+    else:
+      var stack: seq[tuple[ch: char, line: int]]
+      for t in toks:
+        if t.kind == "br":
+          let c = t.text[0]
+          if c in {'(', '[', '{'}: stack.add (c, line)
+          else:
+            let want = (if c == ')': '(' elif c == ']': '[' else: '{')
+            if stack.len == 0 or stack[^1].ch != want:
+              result.add Diag(line: line, msg: "unmatched " & $c)
+            else: discard stack.pop()
+        if lang == "css" and t.kind == "prop" and
+           not cssSupports(t.text.cstring, "inherit".cstring):
+          result.add Diag(line: line, msg: "unknown property '" & t.text & "'")
+        line += t.text.count('\n')
+      for s in stack: result.add Diag(line: s.line, msg: "unclosed " & $s.ch)
+      if lang == "js":
+        let err = $jsSyntaxErr(src.cstring)
+        if err.len > 0: result.add Diag(line: 1, msg: err)
+
+  proc bufOf(lang: string): string =
+    for t in tabs:
+      if t.lang == lang: return t.buf
+
+  # — overlay plumbing: scroll sync + current-line band (shared metrics) ————————
+  proc syncScroll() =
+    let st = sTop(editor)
+    setSTop(hl, st); setSLeft(hl, sLeft(editor)); setSTop(gutter, st)
+    let v = $cast[TextAreaElement](editor).value
+    let pos = min(cast[TextAreaElement](editor).selectionStart, v.len)
+    let ln = v[0 ..< pos].count('\n')
+    setStyle(cline, "top", ($(PAD + float(ln) * LH - float(st)) & "px").cstring)
+
+  proc renderHl() =
+    let buf = tabs[activeTab].buf
+    var html = highlight(tokenize(buf, rulesFor(tabs[activeTab].lang)))
+    if buf.len > 0 and buf[^1] == '\n': html.add " "   # keep the final line visible
+    hl.innerHTML = ("<code>" & html & "</code>").cstring
+    let lines = buf.count('\n') + 1
+    var bad = newSeq[bool](lines + 2)
+    for d in lastDiags:
+      if d.line >= 1 and d.line <= lines: bad[d.line] = true
+    var g = ""
+    for i in 1 .. lines:
+      g.add "<div class='sg-gl" & (if bad[i]: " bad" else: "") & "'>" & $i & "</div>"
+    gutter.innerHTML = g.cstring
+    syncScroll()
+
+  proc renderStatus() =
+    if lastDiags.len == 0:
+      statusEl.classList.remove("bad"); statusEl.innerHTML = "✓ no issues".cstring
+    else:
+      statusEl.classList.add("bad")
+      statusEl.innerHTML = ("● " & $lastDiags.len &
+        (if lastDiags.len == 1: " issue · " else: " issues · ") & esc(lastDiags[0].msg)).cstring
+
+  proc renderTabs() =
+    var s = ""
+    for i, t in tabs:
+      let act = (if i == activeTab: " is-active" else: "")
+      let bad = (if i == activeTab and lastDiags.len > 0: " bad" else: "")
+      s.add "<button class='sg-tab2" & act & "' data-tab='" & $i & "'>" &
+        "<span class='dot" & bad & "'></span>" & t.title & "</button>"
+    tabStrip.innerHTML = s.cstring
+
+  proc runLint() =
+    let buf = tabs[activeTab].buf
+    let lang = tabs[activeTab].lang
+    lastDiags = lintToks(tokenize(buf, rulesFor(lang)), lang, buf)
+
+  proc switchTab(i: int) =
+    if i < 0 or i >= tabs.len: return
+    let ta = cast[TextAreaElement](editor)
+    tabs[activeTab].caret = ta.selectionStart        # remember where we were
+    activeTab = i
+    ta.value = tabs[i].buf.cstring
+    runLint(); renderTabs(); renderStatus(); renderHl()
+    let c = min(tabs[i].caret, tabs[i].buf.len)
+    ta.selectionStart = c; ta.selectionEnd = c
+    ta.focus(); syncScroll()
+
+  # — capture / persist the three buffers ————————————————————————————————————
+  proc captureHtml(): string =
     for c in document.body.childNodes:
       if c.nodeType != ElementNode: continue
       let e = cast[Element](c)
-      if not e.getAttribute("data-sg").isNil: continue        # our overlay
+      if not e.getAttribute("data-sg").isNil: continue        # skip our chrome
       if ($e.nodeName).toLowerAscii == "script": continue     # don't round-trip JS
       result.add $e.outerHTML & "\n"
 
-  proc applyContent(html: cstring) =
-    # tear down the current canvas (everything that isn't chrome)…
-    var doomed: seq[Node]
+  proc saveBufs() =
+    var parts: seq[string]
+    for t in tabs: parts.add t.lang & "\x01" & t.title & "\x01" & t.buf
+    lsSet("snapgrid.code", (($activeTab) & "\x02" & parts.join("\x02")).cstring)
+
+  const seedJs = "// JS runs live against the canvas (Cmd/Ctrl+Enter to force-run).\n" &
+    "// e.g.  document.querySelector('h1').addEventListener('click', () => alert('hi'))\n"
+
+  proc loadBufs(seedHtml, seedCss: string): bool =
+    let raw = $lsGet("snapgrid.code")
+    if raw.len > 0:
+      let secs = raw.split("\x02")
+      tabs = @[]
+      try: activeTab = parseInt(secs[0])
+      except CatchableError: activeTab = 0
+      for i in 1 ..< secs.len:
+        let f = secs[i].split("\x01")
+        if f.len >= 3: tabs.add Tab(lang: f[0], title: f[1], buf: f[2])
+      result = tabs.len > 0
+    if tabs.len == 0:
+      tabs = @[
+        Tab(lang: "html", title: "HTML", buf: seedHtml),
+        Tab(lang: "css",  title: "CSS",  buf: seedCss),
+        Tab(lang: "js",   title: "JS",   buf: seedJs)]
+    if activeTab < 0 or activeTab >= tabs.len: activeTab = 0
+
+  # — THE unified pipeline: rebuild HTML → set CSS → run JS, against one canvas —
+  proc applyCanvas() =
+    var doomed: seq[Node]                              # 1 · tear down non-chrome
     for c in document.body.childNodes:
       let chrome = c.nodeType == ElementNode and
                    not cast[Element](c).getAttribute("data-sg").isNil
       if not chrome: doomed.add c
     for d in doomed: document.body.removeChild(d)
-    # …then parse the editor's HTML and splice it in ahead of the chrome.
     let tmp = document.createElement("div")
-    tmp.innerHTML = html
-    let anchor = document.body.firstChild                      # first chrome node
+    tmp.innerHTML = bufOf("html").cstring             #   parse the HTML buffer…
+    let anchor = document.body.firstChild
     var incoming: seq[Node]
     for c in tmp.childNodes: incoming.add c
-    for n in incoming:
+    for n in incoming:                                #   …splice ahead of chrome
       if n.nodeType == ElementNode and ($cast[Element](n).nodeName).toLowerAscii == "script":
-        continue                                               # scripts stay inert
+        continue
       document.body.insertBefore(n, anchor)
+    if not userStyle.isNil: setText(userStyle, bufOf("css").cstring)   # 2 · CSS
+    # 3 · run JS against the FRESH DOM. The rebuild above dropped every
+    #     canvas-attached listener, so a re-run is idempotent for the common case
+    #     (querySelector + addEventListener + DOM work). Honest caveat: window-level
+    #     side effects (global listeners, timers) persist — we skip a heavy sandbox
+    #     on purpose (fewest lines). Runtime errors surface in the JS tab's chip.
+    let js = bufOf("js")
+    var jsErr = ""
+    if js.strip.len > 0: jsErr = $runUserJs(js.cstring)
     selected = nil
-    render()
+    render()                                           # repaint grid + tree + panel
+    if tabs[activeTab].lang == "js" and jsErr.len > 0:
+      lastDiags = @[Diag(line: 1, msg: jsErr)]
+      renderStatus(); renderHl(); renderTabs()
 
   proc onEdit(e: Event) =
-    if not applyTimer.isNil: clearTimeout(applyTimer)          # debounce keystrokes
-    applyTimer = setTimeout(proc() = applyContent(cast[TextAreaElement](editor).value), 220)
+    tabs[activeTab].buf = $cast[TextAreaElement](editor).value
+    renderHl()                                         # colour immediately (feels live)
+    if not applyTimer.isNil: clearTimeout(applyTimer)
+    if not lintTimer.isNil: clearTimeout(lintTimer)
+    applyTimer = setTimeout(proc() = (applyCanvas(); saveBufs()), 280)
+    lintTimer  = setTimeout(proc() = (runLint(); renderStatus(); renderHl(); renderTabs()), 350)
 
+  # — editor ergonomics: Tab/Shift-Tab, auto-indent, Cmd+Enter run ——————————————
   proc onEditKey(e: Event) =
-    # Tab inserts two spaces instead of leaving the editor — basic editor feel.
-    if $cast[KeyboardEvent](e).key != "Tab": return
-    e.preventDefault()
+    let ke = cast[KeyboardEvent](e)
+    let key = $ke.key
     let ta = cast[TextAreaElement](editor)
-    let s = ta.selectionStart
+    if (ke.metaKey or ke.ctrlKey) and (key == "Enter" or key == "s" or key == "S"):
+      e.preventDefault(); applyCanvas(); saveBufs(); return
     let v = $ta.value
-    ta.value = (v[0 ..< s] & "  " & v[s .. ^1]).cstring
-    ta.selectionStart = s + 2; ta.selectionEnd = s + 2
+    let s = ta.selectionStart
+    let lineStart = (if s <= 0: 0 else: v.rfind('\n', 0, s - 1) + 1)
+    if key == "Tab":
+      e.preventDefault()
+      if ke.shiftKey:
+        var rm = 0
+        while rm < 2 and lineStart + rm < v.len and v[lineStart + rm] == ' ': inc rm
+        if rm > 0:
+          ta.value = (v[0 ..< lineStart] & v[lineStart + rm .. ^1]).cstring
+          ta.selectionStart = max(lineStart, s - rm); ta.selectionEnd = ta.selectionStart
+      else:
+        ta.value = (v[0 ..< s] & "  " & v[s .. ^1]).cstring
+        ta.selectionStart = s + 2; ta.selectionEnd = s + 2
+      onEdit(e); return
+    if key == "Enter":
+      var ind = ""
+      var k = lineStart
+      while k < v.len and (v[k] == ' ' or v[k] == '\t'): (ind.add v[k]; inc k)
+      let prev = (if s > 0: v[s - 1] else: ' ')
+      if prev == '{' or prev == '>' or prev == ':': ind.add "  "
+      e.preventDefault()
+      ta.value = (v[0 ..< s] & "\n" & ind & v[s .. ^1]).cstring
+      let np = s + 1 + ind.len
+      ta.selectionStart = np; ta.selectionEnd = np
+      onEdit(e); return
+
+  # — EYE 4 · tree ↔ source lens link (the source eye lining up with the others) —
+  proc nodeTagInfo(el: Element): tuple[name: string, nth: int] =
+    let name = ($el.nodeName).toLowerAscii
+    var nth = 0
+    for nd in nodes:
+      if nd == el: break
+      if ($nd.nodeName).toLowerAscii == name: inc nth
+    (name, nth)
+
+  proc isBound(code: int): bool =          # char that can follow a tag name
+    char(code) in {' ', '>', '/', '\n', '\t', '\r'}
+
+  proc nthTagRange(buf: cstring; name: string; nth: int): tuple[a, b: int] =
+    # all offsets in JS-string units → they match textarea selection exactly.
+    var count = 0
+    var i = 0
+    let pat = ("<" & name).cstring
+    let plen = name.len + 1               # tag names are ASCII → len == unit count
+    let n = jsLen(buf)
+    while true:
+      let j = jsIndexOf(buf, pat, i)
+      if j < 0: return (-1, -1)
+      if isBound(if j + plen < n: jsCode(buf, j + plen) else: ord('>')):
+        if count == nth:
+          let gt = jsIndexOf(buf, ">".cstring, j)
+          return (j, (if gt < 0: n else: gt + 1))
+        inc count
+      i = j + plen
+
+  proc lensToSource(el: Element) =
+    # tree/canvas → source: select the element's opening tag; native ::selection
+    # IS the flash. No extra DOM, no parse — just offsets into the HTML buffer.
+    if not dockOpen: return
+    var hi = -1
+    for i, t in tabs:
+      if t.lang == "html": hi = i
+    if hi < 0: return
+    if activeTab != hi: switchTab(hi)
+    let (name, nth) = nodeTagInfo(el)
+    let ta = cast[TextAreaElement](editor)
+    let r = nthTagRange(ta.value, name, nth)
+    if r.a < 0: return
+    ta.focus(); ta.selectionStart = r.a; ta.selectionEnd = r.b
+    let ln = ($jsSlice(ta.value, 0, r.a)).count('\n')
+    setSTop(editor, max(0, int(float(ln) * LH - 60.0)))
+    syncScroll()
+
+  proc lensFromSource() =
+    # source → tree/canvas: resolve the tag enclosing the caret, select that node.
+    if tabs[activeTab].lang != "html": return
+    let ta = cast[TextAreaElement](editor)
+    let v = ta.value
+    let n = jsLen(v)
+    let pos = min(ta.selectionStart, n)
+    let lt = (if pos <= 0: -1 else: jsLastIndexOf(v, "<".cstring, pos - 1))
+    if lt < 0 or lt + 1 >= n: return
+    let c1 = jsCode(v, lt + 1)
+    if char(c1) == '/' or not (char(c1) in {'a'..'z', 'A'..'Z'}): return
+    var k = lt + 1
+    var name = ""
+    while k < n and (char(jsCode(v, k)) in {'a'..'z', 'A'..'Z', '0'..'9', '-'}):
+      name.add char(jsCode(v, k)); inc k
+    name = name.toLowerAscii
+    var nth = 0
+    var i = 0
+    let pat = ("<" & name).cstring
+    let plen = name.len + 1
+    while i < lt:
+      let j = jsIndexOf(v, pat, i)
+      if j < 0 or j >= lt: break
+      if isBound(if j + plen < n: jsCode(v, j + plen) else: ord('>')): inc nth
+      i = j + plen
+    var seen = 0
+    for nd in nodes:
+      if ($nd.nodeName).toLowerAscii == name:
+        if seen == nth:
+          if nd != selected: (selected = nd; render())
+          return
+        inc seen
+
+  proc onEditCaret(e: Event) =
+    syncScroll(); lensFromSource()
 
   proc setDock(open: bool) =
     dockOpen = open
     let h = document.documentElement
-    if open: (dock.classList.remove("is-hidden"); h.classList.add("dock-open"); editor.focus())
-    else:    (dock.classList.add("is-hidden");    h.classList.remove("dock-open"))
+    if open:
+      dock.classList.remove("is-hidden"); h.classList.add("dock-open")
+      runLint(); renderTabs(); renderStatus(); renderHl()
+      cast[TextAreaElement](editor).focus()
+    else:
+      dock.classList.add("is-hidden"); h.classList.remove("dock-open")
     renderBar()
+
+  proc resetBuffers() =
+    tabs = @[
+      Tab(lang: "html", title: "HTML", buf: origHtml),
+      Tab(lang: "css",  title: "CSS",  buf: origCss),
+      Tab(lang: "js",   title: "JS",   buf: seedJs)]
+    activeTab = 0
+    cast[TextAreaElement](editor).value = tabs[0].buf.cstring
+    runLint(); renderTabs(); renderStatus(); renderHl()
+    applyCanvas(); saveBufs()
+
+  # — snap-n'-drag tab reorder ————————————————————————————————————————————————
+  # The dragged tab follows the cursor (no transition while held); on release it
+  # commits a new order and the strip snaps via the CSS transition. Tiny moves are
+  # treated as a plain click → activate. (On-brand: SnapGrid that snaps its tabs.)
+  proc onTabDown(e: Event) =
+    var el = cast[Element](e.target)
+    while not el.isNil and el.getAttribute("data-tab").isNil:
+      el = cast[Element](el.parentNode)
+    if el.isNil: return
+    dragEl = el
+    dragLang = tabs[parseInt($el.getAttribute("data-tab"))].lang
+    dragStartX = float(cast[MouseEvent](e).clientX)
+    el.classList.add("dragging")
+    capturePtr(el, ptrId(e))
+
+  proc onTabMove(e: Event) =
+    if dragEl.isNil: return
+    let dx = float(cast[MouseEvent](e).clientX) - dragStartX
+    setStyle(dragEl, "transform", ("translateX(" & $dx & "px) scale(1.04)").cstring)
+
+  proc onTabUp(e: Event) =
+    if dragEl.isNil: return
+    let cx = float(cast[MouseEvent](e).clientX)
+    let moved = abs(cx - dragStartX) >= 4.0
+    dragEl.classList.remove("dragging")
+    setStyle(dragEl, "transform", "".cstring)
+    dragEl = nil
+    let activeLang = tabs[activeTab].lang
+    var cur = 0
+    for i, t in tabs:
+      if t.lang == dragLang: cur = i
+    if not moved:
+      switchTab(cur); return
+    var target = 0                                    # slot from cursor vs centers
+    var idx = 0
+    for cnode in tabStrip.childNodes:
+      let r = cast[Element](cnode).getBoundingClientRect()
+      if cx > float(r.left) + float(r.width) / 2: target = idx + 1
+      inc idx
+    if target > cur: dec target
+    target = max(0, min(target, tabs.high))
+    let mv = tabs[cur]
+    tabs.delete(cur); tabs.insert(mv, target)
+    for i, t in tabs:
+      if t.lang == activeLang: activeTab = i
+    saveBufs(); renderTabs()
 
   proc addPreset(kind: GridKind) =
     let id = "p" & $presets.len & $kind
@@ -551,7 +1048,8 @@ when defined(js):
   proc onClick(e: Event) =
     let rowEl = attrUp(e.target, "data-idx")
     if not rowEl.isNil:
-      selectEl(nodes[parseInt(attr(rowEl, "data-idx"))]); return
+      let el = nodes[parseInt(attr(rowEl, "data-idx"))]
+      selectEl(el); lensToSource(el); return            # tree → source eye
     let actEl = attrUp(e.target, "data-act")
     if actEl.isNil: return
     let a = attr(actEl, "data-act")
@@ -564,6 +1062,7 @@ when defined(js):
     elif a == "hide:panel": setPanel(false)
     elif a == "show:panel": setPanel(true)
     elif a == "dock": setDock(not dockOpen)
+    elif a == "reset": resetBuffers()
 
   proc onKey(e: Event) =
     let t = cast[Element](e.target)
@@ -585,9 +1084,17 @@ when defined(js):
     result.className = cls.cstring
     document.body.appendChild(result)
 
+  # mk a non-root element (no data-sg root flag; lives inside an existing root)
+  proc mkEl(tag, cls: string): Element =
+    result = document.createElement(tag)
+    result.className = cls.cstring
+
   proc boot() =
     load()
-    let initialHtml = captureContent()        # snapshot the canvas before chrome lands
+    userStyle = document.getElementById("sg-user-css")
+    origHtml = captureHtml()                                    # snapshot shipped page
+    origCss = (if userStyle.isNil: "" else: $getText(userStyle))
+    let hadSaved = loadBufs(origHtml, origCss)
     side = mkRoot("sg-side")
     panel = mkRoot("sg-panel")
     bar = mkRoot("sg-bar")
@@ -595,22 +1102,41 @@ when defined(js):
     tabL = mkRoot("sg-tab-l"); tabL.setAttribute("data-act", "show:side");  tabL.innerHTML = "&rsaquo;".cstring
     tabR = mkRoot("sg-tab-r"); tabR.setAttribute("data-act", "show:panel"); tabR.innerHTML = "&lsaquo;".cstring
     dock = mkRoot("sg-dock is-hidden")
-    dock.innerHTML = ("<div class='sg-dh'><span>HTML</span>" &
-      "<span class='sg-dh-hint'>edits render the canvas live</span>" &
-      "<button class='sg-x' data-act='dock' title='close (e)'>&#9662;</button></div>").cstring
-    editor = document.createElement("textarea")
-    editor.className = "sg-ed"
+    # header — draggable tab strip · status chip · reset · close
+    let dh = mkEl("div", "sg-dh")
+    tabStrip = mkEl("div", "sg-tabs")
+    statusEl = mkEl("span", "sg-status")
+    let reset = mkEl("button", "sg-rs"); reset.setAttribute("data-act", "reset"); reset.innerHTML = "reset".cstring
+    let close = mkEl("button", "sg-x");  close.setAttribute("data-act", "dock");  close.innerHTML = "&#9662;".cstring
+    dh.appendChild(tabStrip); dh.appendChild(statusEl); dh.appendChild(reset); dh.appendChild(close)
+    dock.appendChild(dh)
+    # editor — current-line band · gutter · highlight overlay · textarea (input)
+    let wrap = mkEl("div", "sg-edw")
+    cline = mkEl("div", "sg-cline")
+    gutter = mkEl("div", "sg-gutter")
+    hl = mkEl("pre", "sg-hl")
+    editor = mkEl("textarea", "sg-ed")
     editor.setAttribute("spellcheck", "false")
-    editor.setAttribute("placeholder", "<section>…</section>  — type HTML here to redraw the page")
-    cast[TextAreaElement](editor).value = initialHtml.cstring
+    editor.setAttribute("wrap", "off")                         # match the <pre>'s white-space:pre
+    editor.setAttribute("placeholder", "type code — it renders the canvas live")
+    wrap.appendChild(cline); wrap.appendChild(gutter); wrap.appendChild(hl); wrap.appendChild(editor)
+    dock.appendChild(wrap)
+    cast[TextAreaElement](editor).value = tabs[activeTab].buf.cstring
     editor.addEventListener("input", onEdit)
     editor.addEventListener("keydown", onEditKey)
-    dock.appendChild(editor)
+    editor.addEventListener("keyup", onEditCaret)
+    editor.addEventListener("click", onEditCaret)
+    editor.addEventListener("scroll", proc(e: Event) = syncScroll())
+    tabStrip.addEventListener("pointerdown", onTabDown)
+    tabStrip.addEventListener("pointermove", onTabMove)
+    tabStrip.addEventListener("pointerup", onTabUp)
     document.addEventListener("click", onClick)
     document.addEventListener("keydown", onKey)
     window.addEventListener("scroll", proc(e: Event) = paint())
     window.addEventListener("resize", proc(e: Event) = paint())
-    render()
+    runLint(); renderTabs()
+    if hadSaved: applyCanvas()       # restore the canvas from saved edits…
+    else: render()                   # …or just paint over the shipped DOM
 
   # run after the inspected DOM exists
   window.addEventListener("load", proc(e: Event) = boot())
@@ -673,7 +1199,9 @@ else:
   proc page(): string =
     "<!doctype html><html lang=en><head><meta charset=utf-8>" &
     "<meta name=viewport content='width=device-width,initial-scale=1'>" &
-    "<title>SnapGrid · Mummy + Nim</title><style>" & demoCss & styles &
+    "<title>SnapGrid · Mummy + Nim</title>" &
+    "<style id=sg-user-css>" & demoCss & "</style>" &     # the CSS tab owns this one
+    "<style>" & styles &                                  # tool chrome — not user-editable
     "</style></head><body>" & demo & "<script>" & appJs & "</script></body></html>"
 
   proc serve(request: Request) {.gcsafe.} =
@@ -691,5 +1219,17 @@ else:
   var router: Router
   router.get("/", serve)
   router.get("/**", serve)                       # SPA: everything → the one page
-  echo "SnapGrid → http://localhost:8080  (frontend bundled: ", appJs.len, " bytes)"
-  newServer(router.toHandler()).serve(Port(8080))
+
+  # Port is 8080 by default; override with `PORT=3000 ./server`. Binding fails
+  # loudly (and usefully) when the port is already taken — usually a stale
+  # ./server from a previous run. `nimble serve` frees it for you; `nimble stop`
+  # does it on demand.
+  let port = parseInt(getEnv("PORT", "8080"))
+  echo "SnapGrid → http://localhost:", port, "  (frontend bundled: ", appJs.len, " bytes)"
+  try:
+    newServer(router.toHandler()).serve(Port(port))
+  except CatchableError as e:
+    stderr.writeLine "✗ can't start on port " & $port & ": " & e.msg
+    stderr.writeLine "  Port busy? Run `nimble stop` to free it, then `nimble serve` again"
+    stderr.writeLine "  (or pick another: `PORT=3000 ./server`)."
+    quit(1)
